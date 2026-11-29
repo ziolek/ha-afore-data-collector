@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Added AI assistance disclosure badge and note to README and add-on documentation.
+
 ## 1.0.2
 
 - Added add-on icon (`icon.png`) and banner logo (`logo.png`) featuring the Afore brand style with a LOCAL connection badge.

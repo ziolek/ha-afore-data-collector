@@ -38,3 +38,7 @@ Once the inverter is operating (during daylight), the logger connects within ~30
 | `mqtt_username` | *(auto)* | Optional manual MQTT username |
 | `mqtt_password` | *(auto)* | Optional manual MQTT password |
 | `log_raw_frames` | `false` | Log raw hex V5 payloads for debugging or adapting to other firmware versions |
+
+## AI Assistance Disclosure
+
+This add-on — including frame protocol analysis, code, and documentation — was developed with AI assistance and verified against live hardware (Afore BNT010KTL + LSW-3 on Home Assistant OS).

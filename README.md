@@ -2,6 +2,10 @@
 
 <p align="center"><img src="afore_data_collector/logo.png" alt="Afore data collector — Local" width="320" /></p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Built%20with-AI%20Assistance-6f42c1" alt="Built with AI Assistance" />
+</p>
+
 A lightweight, 100% local Home Assistant add-on that receives binary V5 telemetry frames pushed by an **LSW-3** Wi-Fi stick logger (**Remote Server B**) connected to an **Afore** PV inverter and publishes all inverter and logger metrics to Home Assistant via **MQTT Auto-Discovery**.
 
 ---
@@ -112,6 +116,12 @@ Within ~30–60 seconds (while the inverter is awake during daylight), the logge
   - Re-open `http://<LOGGER_IP>/config_hide.html` and confirm **Domain name** under Server B is empty and **IP address** + **Port** were saved, then restart the logger.
   - Check `http://<LOGGER_IP>/status.html` — **Remote server B** should show **Connected**.
 - **Debugging raw frames:** Enable `log_raw_frames: true` in the add-on configuration to inspect hex payloads in the add-on log (useful when adapting offsets for other Afore firmware versions).
+
+---
+
+## AI Assistance Disclosure
+
+This project — including frame protocol analysis, add-on code, and documentation — was developed with AI assistance and verified against live hardware (Afore BNT010KTL + LSW-3 on Home Assistant OS).
 
 ---
 
