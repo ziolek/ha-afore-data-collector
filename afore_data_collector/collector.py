@@ -87,7 +87,7 @@ def decode_afore_t4_0x4210(payload: bytes) -> Optional[Dict[str, Any]]:
         return None
 
     inv_sn = payload[21:37].split(b"\x00", 1)[0].decode("ascii", errors="ignore").strip()
-    ac_power = struct.unpack("<H", payload[37:39])[0]
+    inverter_temp = round(struct.unpack("<h", payload[37:39])[0] / 10.0, 1)
     pv1_voltage = round(struct.unpack("<H", payload[39:41])[0] / 10.0, 1)
     pv2_voltage = round(struct.unpack("<H", payload[41:43])[0] / 10.0, 1)
     pv1_current = round(struct.unpack("<H", payload[43:45])[0] / 10.0, 1)
@@ -99,7 +99,7 @@ def decode_afore_t4_0x4210(payload: bytes) -> Optional[Dict[str, Any]]:
     ac_voltage_l2 = round(struct.unpack("<H", payload[55:57])[0] / 10.0, 1)
     ac_voltage_l3 = round(struct.unpack("<H", payload[57:59])[0] / 10.0, 1)
     ac_frequency = round(struct.unpack("<H", payload[59:61])[0] / 100.0, 2)
-    inverter_temp = round(struct.unpack("<h", payload[61:63])[0] / 10.0, 1)
+    ac_power = struct.unpack("<I", payload[61:65])[0]
     energy_daily = round(struct.unpack("<I", payload[65:69])[0] / 100.0, 2)
     energy_total = round(struct.unpack("<I", payload[69:73])[0] / 10.0, 1)
     module_temp = round(struct.unpack("<h", payload[77:79])[0] / 10.0, 1)
