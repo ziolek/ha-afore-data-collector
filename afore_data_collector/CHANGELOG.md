@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Added add-on icon (`icon.png`) and banner logo (`logo.png`) featuring the Afore brand style with a LOCAL connection badge.
+
 ## 1.0.1
 
 - Fixed swapped byte offsets in `decode_afore_t4_0x4210`: AC output power (`ac_power`, W) is read from `payload[61:65]` (`uint32` LE) and inverter temperature (`inverter_temperature`, °C) from `payload[37:39]` (`int16` LE / 10).

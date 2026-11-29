@@ -1,5 +1,7 @@
 # Afore data collector — Home Assistant Add-on
 
+<p align="center"><img src="afore_data_collector/logo.png" alt="Afore data collector — Local" width="320" /></p>
+
 A lightweight, 100% local Home Assistant add-on that receives binary V5 telemetry frames pushed by an **LSW-3** Wi-Fi stick logger (**Remote Server B**) connected to an **Afore** PV inverter and publishes all inverter and logger metrics to Home Assistant via **MQTT Auto-Discovery**.
 
 ---
