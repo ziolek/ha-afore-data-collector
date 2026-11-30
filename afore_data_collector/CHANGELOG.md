@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Increased TCP client idle read timeout from 360s to 660s and enabled TCP keepalive (`SO_KEEPALIVE`, 60s idle / 30s interval / 5 probes) to keep LSW-3 Server B sessions stable.
+
 ## 1.0.3
 
 - Added AI assistance disclosure badge and note to README and add-on documentation.

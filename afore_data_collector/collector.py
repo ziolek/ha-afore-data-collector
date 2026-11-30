@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import signal
+import socket
 import struct
 import time
 from datetime import datetime, timezone
@@ -615,10 +616,22 @@ class AforeCollector:
     async def handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = writer.get_extra_info("peername")
         LOG.info("TCP connection from %s", peer)
+        sock = writer.get_extra_info("socket")
+        if sock is not None:
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+                if hasattr(socket, "TCP_KEEPIDLE"):
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 60)
+                if hasattr(socket, "TCP_KEEPINTVL"):
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 30)
+                if hasattr(socket, "TCP_KEEPCNT"):
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 5)
+            except OSError as exc:
+                LOG.debug("Failed to enable TCP keepalive for %s: %s", peer, exc)
         buf = bytearray()
         try:
             while True:
-                data = await asyncio.wait_for(reader.read(4096), timeout=360.0)
+                data = await asyncio.wait_for(reader.read(4096), timeout=660.0)
                 if not data:
                     LOG.info("TCP connection closed by %s", peer)
                     break
