@@ -412,7 +412,7 @@ class AforeCollector:
     def _origin_block(self) -> Dict[str, str]:
         return {
             "name": "Afore data collector",
-            "sw_version": "1.3.2",
+            "sw_version": "1.3.3",
         }
 
     def _logger_device_block(self, sn: str) -> Dict[str, Any]:
@@ -840,6 +840,8 @@ class AforeCollector:
                         await writer.drain()
         except asyncio.TimeoutError:
             LOG.info("Idle timeout for %s (closing socket)", peer)
+        except (ConnectionResetError, BrokenPipeError):
+            LOG.info("TCP connection reset by %s", peer)
         except Exception as exc:
             LOG.exception("Connection error for %s: %s", peer, exc)
         finally:
