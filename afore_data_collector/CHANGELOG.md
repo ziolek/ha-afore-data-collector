@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Fixed LSW-3 HTTP auto-restart command delivery: send the `POST /success.html` request (`HF_PROCESS_CMD=RESTART`) headers and body in a single TCP segment so the embedded LSW-3 lwIP HTTP server actually triggers a reboot instead of returning `HTTP 200` without rebooting.
+
 ## 1.3.0
 
 - Removed the redundant `listen_port` option from add-on configuration (container always listens on port `10000`; remap the external host port in the Home Assistant **Network** section if needed).

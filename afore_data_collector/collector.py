@@ -412,7 +412,7 @@ class AforeCollector:
     def _origin_block(self) -> Dict[str, str]:
         return {
             "name": "Afore data collector",
-            "sw_version": "1.3.0",
+            "sw_version": "1.3.1",
         }
 
     def _logger_device_block(self, sn: str) -> Dict[str, Any]:
@@ -646,6 +646,44 @@ class AforeCollector:
         creds = f"{self.logger_username}:{self.logger_password}".encode("utf-8")
         return "Basic " + base64.b64encode(creds).decode("ascii")
 
+    def _parse_logger_host_port(self) -> Tuple[str, int]:
+        """Parse logger_host into (host, port), defaulting to HTTP port 80."""
+        if ":" in self.logger_host and not self.logger_host.endswith("]"):
+            host_part, port_part = self.logger_host.rsplit(":", 1)
+            if port_part.isdigit():
+                return host_part.strip("[]"), int(port_part)
+        return self.logger_host.strip("[]"), 80
+
+    def _send_single_packet_post(
+        self,
+        host: str,
+        port: int,
+        path: str,
+        body: bytes,
+        headers: Dict[str, str],
+        timeout: float = 10.0,
+    ) -> int:
+        """Send an HTTP/1.1 POST request in one socket.sendall() call for embedded lwIP servers."""
+        host_header = f"{host}:{port}" if port != 80 else host
+        header_lines = [
+            f"POST {path} HTTP/1.1",
+            f"Host: {host_header}",
+            *(f"{k}: {v}" for k, v in headers.items()),
+            f"Content-Length: {len(body)}",
+            "Connection: close",
+        ]
+        raw_req = ("\r\n".join(header_lines) + "\r\n\r\n").encode("ascii") + body
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.sendall(raw_req)
+            resp = sock.recv(1024)
+        if not resp:
+            raise OSError("Empty response (logger rebooted immediately)")
+        status_line = resp.split(b"\r\n", 1)[0].decode("ascii", errors="ignore")
+        parts = status_line.split()
+        if len(parts) >= 2 and parts[1].isdigit():
+            return int(parts[1])
+        raise OSError(f"Invalid HTTP status line: {status_line!r}")
+
     def _check_and_restart_logger_sync(self, stale_seconds: int) -> str:
         """Poll LSW-3 status.html and trigger HTTP restart if online with Server B down."""
         auth = self._logger_auth_header()
@@ -683,29 +721,27 @@ class AforeCollector:
         )
         self.last_logger_restart_attempt = time.monotonic()
 
-        restart_url = f"http://{self.logger_host}/success.html"
-        post_req = urllib.request.Request(
-            restart_url,
-            data=b"HF_PROCESS_CMD=RESTART",
-            headers={
-                "Authorization": auth,
-                "Origin": f"http://{self.logger_host}",
-                "Referer": f"http://{self.logger_host}/restart.html",
-                "Content-Type": "application/x-www-form-urlencoded",
-            },
-            method="POST",
-        )
+        host, port = self._parse_logger_host_port()
         try:
-            with urllib.request.urlopen(post_req, timeout=10) as resp:
-                if 200 <= resp.status < 300:
-                    LOG.info("LSW-3 restart accepted (HTTP %d)", resp.status)
-                    return "restarted"
-                LOG.warning("LSW-3 restart returned unexpected HTTP %d", resp.status)
-                return "restart_http_error"
-        except urllib.error.HTTPError as exc:
-            LOG.warning("LSW-3 restart HTTP error (%d) from %s", exc.code, self.logger_host)
+            status_code = self._send_single_packet_post(
+                host=host,
+                port=port,
+                path="/success.html",
+                body=b"HF_PROCESS_CMD=RESTART",
+                headers={
+                    "Authorization": auth,
+                    "Origin": f"http://{self.logger_host}",
+                    "Referer": f"http://{self.logger_host}/restart.html",
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                timeout=10.0,
+            )
+            if 200 <= status_code < 300:
+                LOG.info("LSW-3 restart accepted (HTTP %d)", status_code)
+                return "restarted"
+            LOG.warning("LSW-3 restart HTTP error (%d) from %s", status_code, self.logger_host)
             return "restart_http_error"
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (TimeoutError, OSError) as exc:
             LOG.info("LSW-3 restart command sent (connection closed/timed out during reboot: %s)", exc)
             return "restarted"
 
