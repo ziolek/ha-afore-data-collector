@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.5
+## 1.2.0
 
 - Added configurable `listen_protocol` option (`tcp` or `udp`) and UDP listener support on port `10000/udp` for LSW-3 Remote Server B datagrams.
 

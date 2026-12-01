@@ -382,7 +382,7 @@ class AforeCollector:
     def _origin_block(self) -> Dict[str, str]:
         return {
             "name": "Afore data collector",
-            "sw_version": "1.0.5",
+            "sw_version": "1.2.0",
         }
 
     def _logger_device_block(self, sn: str) -> Dict[str, Any]:

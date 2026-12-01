@@ -1,5 +1,5 @@
 name: "Afore data collector"
-version: "1.0.5"
+version: "1.2.0"
 slug: "afore_data_collector"
 description: "Local V5 (Server B) telemetry receiver for Afore inverters with LSW-3 dataloggers publishing to Home Assistant via MQTT Discovery"
 url: "https://github.com/ziolek/ha-afore-data-collector"
