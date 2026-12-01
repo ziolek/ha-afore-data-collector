@@ -15,7 +15,7 @@ import socket
 import struct
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import paho.mqtt.client as mqtt
 
@@ -308,6 +308,11 @@ LOGGER_SENSORS: List[Dict[str, Any]] = [
 
 class AforeCollector:
     def __init__(self) -> None:
+        proto = os.getenv("LISTEN_PROTOCOL", "tcp").strip().lower()
+        if proto not in ("tcp", "udp"):
+            LOG.warning("Unsupported LISTEN_PROTOCOL '%s', falling back to 'tcp'", proto)
+            proto = "tcp"
+        self.listen_protocol = proto
         self.listen_port = int(os.getenv("LISTEN_PORT", "10000"))
         self.prefix = os.getenv("MQTT_TOPIC_PREFIX", "afore").strip("/")
         self.discovery_prefix = os.getenv("MQTT_DISCOVERY_PREFIX", "homeassistant").strip("/")
@@ -377,7 +382,7 @@ class AforeCollector:
     def _origin_block(self) -> Dict[str, str]:
         return {
             "name": "Afore data collector",
-            "sw_version": "1.0.0",
+            "sw_version": "1.0.5",
         }
 
     def _logger_device_block(self, sn: str) -> Dict[str, Any]:
@@ -652,40 +657,10 @@ class AforeCollector:
                     frame = bytes(buf[:total_len])
                     del buf[:total_len]
 
-                    if frame[-1] != 0x15:
-                        LOG.warning("Invalid V5 frame trailer (0x%02x), skipping", frame[-1])
-                        continue
-
-                    seq_bytes = frame[5:7]
-                    logger_sn = struct.unpack("<I", frame[7:11])[0]
-                    payload = frame[11:-2]
-
-                    if self.log_raw:
-                        LOG.info(
-                            "RAW ctrl=0x%04x seq=%s sn=%d plen=%d payload=%s",
-                            ctrl,
-                            seq_bytes.hex(),
-                            logger_sn,
-                            plen,
-                            payload.hex(),
-                        )
-
-                    if (ctrl & 0xF000) == 0x4000:
-                        ack = build_v5_ack(ctrl, seq_bytes, logger_sn, payload)
+                    ack = self.process_v5_frame(frame)
+                    if ack:
                         writer.write(ack)
                         await writer.drain()
-
-                    if ctrl == 0x4110:
-                        self.handle_logger_handshake(logger_sn, payload)
-                    elif ctrl == 0x4210:
-                        parsed = decode_afore_t4_0x4210(payload)
-                        if parsed is not None:
-                            self.handle_inverter_data(logger_sn, parsed)
-                    elif ctrl == 0x4710:
-                        if self.logger_sn:
-                            self.logger_state["online"] = "ON"
-                            self.logger_state["last_update"] = datetime.now(timezone.utc).isoformat()
-                            self.pub_raw(self._logger_state_topic(self.logger_sn), self.logger_state, retain=True)
         except asyncio.TimeoutError:
             LOG.info("Idle timeout for %s (closing socket)", peer)
         except Exception as exc:
@@ -697,17 +672,64 @@ class AforeCollector:
             except Exception:
                 pass
 
+    def process_v5_frame(self, frame: bytes) -> Optional[bytes]:
+        """Validate, log, and dispatch a single V5 frame; return ACK bytes if requested."""
+        if len(frame) < 13 or frame[-1] != 0x15:
+            LOG.warning("Invalid V5 frame trailer (0x%02x), skipping", frame[-1] if frame else 0)
+            return None
+
+        plen, ctrl = struct.unpack("<HH", frame[1:5])
+        seq_bytes = frame[5:7]
+        logger_sn = struct.unpack("<I", frame[7:11])[0]
+        payload = frame[11:-2]
+
+        if self.log_raw:
+            LOG.info(
+                "RAW ctrl=0x%04x seq=%s sn=%d plen=%d payload=%s",
+                ctrl,
+                seq_bytes.hex(),
+                logger_sn,
+                plen,
+                payload.hex(),
+            )
+
+        ack = build_v5_ack(ctrl, seq_bytes, logger_sn, payload) if (ctrl & 0xF000) == 0x4000 else None
+
+        if ctrl == 0x4110:
+            self.handle_logger_handshake(logger_sn, payload)
+        elif ctrl == 0x4210:
+            parsed = decode_afore_t4_0x4210(payload)
+            if parsed is not None:
+                self.handle_inverter_data(logger_sn, parsed)
+        elif ctrl == 0x4710:
+            if self.logger_sn:
+                self.logger_state["online"] = "ON"
+                self.logger_state["last_update"] = datetime.now(timezone.utc).isoformat()
+                self.pub_raw(self._logger_state_topic(self.logger_sn), self.logger_state, retain=True)
+
+        return ack
+
     async def run(self) -> None:
         self.mqtt_client.connect_async(self.mqtt_host, self.mqtt_port, keepalive=60)
         self.mqtt_client.loop_start()
 
-        server = await asyncio.start_server(self.handle_client, "0.0.0.0", self.listen_port)
-        LOG.info("Listening for LSW-3 (Server B) V5 frames on 0.0.0.0:%d", self.listen_port)
+        loop = asyncio.get_running_loop()
+        server: Optional[asyncio.AbstractServer] = None
+        udp_transport: Optional[asyncio.DatagramTransport] = None
+
+        if self.listen_protocol == "udp":
+            udp_transport, _ = await loop.create_datagram_endpoint(
+                lambda: V5UDPProtocol(self),
+                local_addr=("0.0.0.0", self.listen_port),
+            )
+            LOG.info("Listening for LSW-3 (Server B) V5 frames on UDP 0.0.0.0:%d", self.listen_port)
+        else:
+            server = await asyncio.start_server(self.handle_client, "0.0.0.0", self.listen_port)
+            LOG.info("Listening for LSW-3 (Server B) V5 frames on TCP 0.0.0.0:%d", self.listen_port)
 
         watchdog = asyncio.create_task(self.watchdog_loop())
         stop_event = asyncio.Event()
 
-        loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             try:
                 loop.add_signal_handler(sig, stop_event.set)
@@ -717,11 +739,50 @@ class AforeCollector:
         await stop_event.wait()
         LOG.info("Stopping Afore data collector...")
         watchdog.cancel()
-        server.close()
-        await server.wait_closed()
+        if udp_transport is not None:
+            udp_transport.close()
+        if server is not None:
+            server.close()
+            await server.wait_closed()
         self.mqtt_client.publish(self.bridge_status_topic, "offline", qos=1, retain=True)
         self.mqtt_client.loop_stop()
         self.mqtt_client.disconnect()
+
+
+class V5UDPProtocol(asyncio.DatagramProtocol):
+    """UDP datagram handler forwarding V5 frames from LSW-3 to AforeCollector."""
+
+    def __init__(self, collector: AforeCollector) -> None:
+        self.collector = collector
+        self.transport: Optional[asyncio.DatagramTransport] = None
+        self.seen_peers: set[str] = set()
+
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
+        self.transport = transport  # type: ignore[assignment]
+
+    def datagram_received(self, data: bytes, addr: Tuple[str, int]) -> None:
+        if addr[0] not in self.seen_peers:
+            self.seen_peers.add(addr[0])
+            LOG.info("UDP datagrams received from %s", addr)
+
+        pos = 0
+        while pos + 13 <= len(data):
+            idx = data.find(b"\xA5", pos)
+            if idx == -1 or idx + 13 > len(data):
+                break
+            plen = struct.unpack("<H", data[idx + 1 : idx + 3])[0]
+            total_len = 1 + 10 + plen + 2
+            if idx + total_len > len(data):
+                LOG.warning("Truncated UDP V5 datagram from %s (%d bytes)", addr, len(data))
+                break
+            frame = data[idx : idx + total_len]
+            pos = idx + total_len
+            ack = self.collector.process_v5_frame(frame)
+            if ack and self.transport is not None:
+                self.transport.sendto(ack, addr)
+
+    def error_received(self, exc: Exception) -> None:
+        LOG.warning("UDP socket error: %s", exc)
 
 
 if __name__ == "__main__":

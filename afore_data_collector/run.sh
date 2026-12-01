@@ -1,6 +1,11 @@
 #!/usr/bin/with-contenv bashio
 set -euo pipefail
 
+export LISTEN_PROTOCOL="$(bashio::config 'listen_protocol')"
+if [[ -z "${LISTEN_PROTOCOL}" || "${LISTEN_PROTOCOL}" == "null" ]]; then
+    LISTEN_PROTOCOL="tcp"
+fi
+export LISTEN_PROTOCOL
 export LISTEN_PORT="$(bashio::config 'listen_port')"
 export MQTT_TOPIC_PREFIX="$(bashio::config 'mqtt_topic_prefix')"
 export MQTT_DISCOVERY_PREFIX="$(bashio::config 'mqtt_discovery_prefix')"
@@ -34,5 +39,5 @@ export MQTT_PORT="${MQTT_PORT:-1883}"
 export MQTT_USERNAME="${MQTT_USERNAME:-}"
 export MQTT_PASSWORD="${MQTT_PASSWORD:-}"
 
-bashio::log.info "Starting Afore data collector on TCP port ${LISTEN_PORT} (prefix: ${MQTT_TOPIC_PREFIX}, discovery: ${MQTT_DISCOVERY_PREFIX})..."
+bashio::log.info "Starting Afore data collector on ${LISTEN_PROTOCOL^^} port ${LISTEN_PORT} (prefix: ${MQTT_TOPIC_PREFIX}, discovery: ${MQTT_DISCOVERY_PREFIX})..."
 exec python3 -u /app/collector.py

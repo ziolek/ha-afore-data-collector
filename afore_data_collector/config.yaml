@@ -1,5 +1,5 @@
 name: "Afore data collector"
-version: "1.0.4"
+version: "1.0.5"
 slug: "afore_data_collector"
 description: "Local V5 (Server B) telemetry receiver for Afore inverters with LSW-3 dataloggers publishing to Home Assistant via MQTT Discovery"
 url: "https://github.com/ziolek/ha-afore-data-collector"
@@ -14,9 +14,12 @@ services:
   - mqtt:want
 ports:
   10000/tcp: 10000
+  10000/udp: 10000
 ports_description:
   10000/tcp: "TCP port for LSW-3 Remote Server B connection"
+  10000/udp: "UDP port for LSW-3 Remote Server B datagrams"
 options:
+  listen_protocol: "tcp"
   listen_port: 10000
   mqtt_topic_prefix: "afore"
   mqtt_discovery_prefix: "homeassistant"
@@ -25,6 +28,7 @@ options:
   offline_timeout_seconds: 600
   log_raw_frames: false
 schema:
+  listen_protocol: list(tcp|udp)
   listen_port: port
   mqtt_topic_prefix: str
   mqtt_discovery_prefix: str

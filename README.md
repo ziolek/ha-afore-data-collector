@@ -35,7 +35,7 @@ Other 3-phase Afore `BNTxxxKTL` (T4) inverters using an LSW-3 logger with `1E03`
 
 ## Features
 
-- **100% local push telemetry** over TCP (default port `10000`) — no cloud API, no rate limits, no HACS required.
+- **100% local push telemetry** over TCP or UDP (default port `10000`) — no cloud API, no rate limits, no HACS required.
 - **Automatic MQTT Discovery** — registers two linked devices in Home Assistant (**Afore Inverter** and **Afore LSW-3**) with 26 entities out of the box.
 - **Automatic Mosquitto discovery** via Home Assistant Supervisor (`services: mqtt:want`), with optional manual MQTT broker overrides.
 - **Energy Dashboard safe** — cumulative (`Total Energy`) and daily (`Daily Energy`) counters use `state_class: total_increasing` and are never reset to `0` at night or on transient glitches.
@@ -72,7 +72,7 @@ Or manually:
 
 ### 1. Start the Add-on
 
-1. Open the **Configuration** tab of **Afore data collector** and review defaults (if you use the official Mosquitto broker add-on, leave the optional `mqtt_*` fields unset so credentials are fetched automatically from Supervisor).
+1. Open the **Configuration** tab of **Afore data collector** and review defaults (choose `tcp` or `udp` under `listen_protocol` to match your logger's Server B setting; if you use the official Mosquitto broker add-on, leave the optional `mqtt_*` fields unset so credentials are fetched automatically from Supervisor).
 2. Enable **Start on boot** and **Watchdog**, then click **Start**.
 3. Check the **Log** tab to confirm it connected to MQTT and is listening on port `10000`.
 
@@ -86,10 +86,10 @@ Or manually:
    - **IP address:** `<HOME_ASSISTANT_IP>`
    - **Domain name:** *(leave completely empty — clear any existing domain)*
    - **Port:** `10000`
-   - **Connection:** `TCP`
+   - **Connection:** `TCP` *(or `UDP` if `listen_protocol` is set to `udp`)*
 3. Click **Save** under Server B, then click **Restart** when prompted.
 
-> **Networking note (VLANs / dual-homed hosts):** Ensure the LSW-3 logger can reach `<HOME_ASSISTANT_IP>` on TCP port `10000`. If Home Assistant has multiple network interfaces across VLANs, point Server B to the Home Assistant IP in the **same subnet/VLAN** as the LSW-3 logger to avoid asymmetric routing issues.
+> **Networking note (VLANs / dual-homed hosts):** Ensure the LSW-3 logger can reach `<HOME_ASSISTANT_IP>` on port `10000` (`TCP` or `UDP`). If Home Assistant has multiple network interfaces across VLANs, point Server B to the Home Assistant IP in the **same subnet/VLAN** as the LSW-3 logger to avoid asymmetric routing issues.
 
 Within ~30–60 seconds (while the inverter is awake during daylight), the logger connects, completes the V5 handshake, and publishes its first telemetry frame. Both devices will appear automatically under **Settings → Devices & Services → MQTT**.
 

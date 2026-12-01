@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- Added configurable `listen_protocol` option (`tcp` or `udp`) and UDP listener support on port `10000/udp` for LSW-3 Remote Server B datagrams.
+
 ## 1.0.4
 
 - Increased TCP client idle read timeout from 360s to 660s and enabled TCP keepalive (`SO_KEEPALIVE`, 60s idle / 30s interval / 5 probes) to keep LSW-3 Server B sessions stable.

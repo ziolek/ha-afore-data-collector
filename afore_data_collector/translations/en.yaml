@@ -1,7 +1,10 @@
 configuration:
+  listen_protocol:
+    name: Listen Protocol
+    description: Transport protocol for incoming LSW-3 Remote Server B frames (tcp or udp; default tcp).
   listen_port:
-    name: TCP Listen Port
-    description: TCP port for incoming LSW-3 Remote Server B connections (default 10000).
+    name: Listen Port
+    description: TCP/UDP port for incoming LSW-3 Remote Server B frames (default 10000).
   mqtt_topic_prefix:
     name: MQTT Topic Prefix
     description: Base MQTT topic prefix used for published state payloads.
@@ -34,3 +37,4 @@ configuration:
     description: Output raw hexadecimal frame payloads in the add-on log for troubleshooting.
 network:
   10000/tcp: TCP port for LSW-3 Remote Server B connections
+  10000/udp: UDP port for LSW-3 Remote Server B datagrams

@@ -18,7 +18,7 @@ Local Home Assistant add-on receiving pushed binary V5 telemetry frames (**Remot
    - **IP address:** `<HOME_ASSISTANT_IP>` *(use the HA IP on the same VLAN/subnet as the logger if Home Assistant is multi-homed)*
    - **Domain name:** *(leave empty)*
    - **Port:** `10000`
-   - **Connection:** `TCP`
+   - **Connection:** `TCP` *(or `UDP` if `listen_protocol` is set to `udp`)*
 4. Click **Save** under Server B and then **Restart** the logger.
 
 Once the inverter is operating (during daylight), the logger connects within ~30–60 seconds and both **Afore Inverter** and **Afore LSW-3** devices appear automatically under **Settings → Devices & Services → MQTT**.
@@ -27,7 +27,8 @@ Once the inverter is operating (during daylight), the logger connects within ~30
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `listen_port` | `10000` | TCP port the add-on listens on for LSW-3 Server B connections |
+| `listen_protocol` | `tcp` | Transport protocol (`tcp` or `udp`) matching Server B **Connection** setting on the logger |
+| `listen_port` | `10000` | TCP/UDP port the add-on listens on for LSW-3 Server B frames |
 | `mqtt_topic_prefix` | `afore` | Base MQTT topic prefix (`<prefix>/inverter/<sn>/state`, `<prefix>/logger/<sn>/state`) |
 | `mqtt_discovery_prefix` | `homeassistant` | Home Assistant MQTT Discovery prefix |
 | `inverter_name` | `Afore Inverter` | Display name of the inverter device in Home Assistant |
