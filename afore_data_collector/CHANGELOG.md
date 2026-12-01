@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+- Fixed LSW-3 HTTP auto-restart reliability: match `curl`'s HTTP/1.1 Keep-Alive header order (omit `Connection: close`, include `User-Agent`/`Accept`) and read the complete `Content-Length` HTTP response from `POST /success.html` before closing instead of closing mid-response after 1024 bytes (avoiding a TCP `RST` that aborted LSW-3's deferred reboot).
+
 ## 1.3.1
 
 - Fixed LSW-3 HTTP auto-restart command delivery: send the `POST /success.html` request (`HF_PROCESS_CMD=RESTART`) headers and body in a single TCP segment so the embedded LSW-3 lwIP HTTP server actually triggers a reboot instead of returning `HTTP 200` without rebooting.

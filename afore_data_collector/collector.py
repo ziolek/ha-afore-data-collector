@@ -412,7 +412,7 @@ class AforeCollector:
     def _origin_block(self) -> Dict[str, str]:
         return {
             "name": "Afore data collector",
-            "sw_version": "1.3.1",
+            "sw_version": "1.3.2",
         }
 
     def _logger_device_block(self, sn: str) -> Dict[str, Any]:
@@ -668,14 +668,46 @@ class AforeCollector:
         header_lines = [
             f"POST {path} HTTP/1.1",
             f"Host: {host_header}",
-            *(f"{k}: {v}" for k, v in headers.items()),
-            f"Content-Length: {len(body)}",
-            "Connection: close",
         ]
+        if "Authorization" in headers:
+            header_lines.append(f"Authorization: {headers['Authorization']}")
+        header_lines.extend(
+            [
+                "User-Agent: afore-data-collector/1.3.2",
+                "Accept: */*",
+            ]
+        )
+        for k, v in headers.items():
+            if k != "Authorization":
+                header_lines.append(f"{k}: {v}")
+        header_lines.append(f"Content-Length: {len(body)}")
+
         raw_req = ("\r\n".join(header_lines) + "\r\n\r\n").encode("ascii") + body
         with socket.create_connection((host, port), timeout=timeout) as sock:
             sock.sendall(raw_req)
-            resp = sock.recv(1024)
+            buf = bytearray()
+            header_end = -1
+            content_length: Optional[int] = None
+            while True:
+                try:
+                    chunk = sock.recv(4096)
+                except (TimeoutError, OSError):
+                    if buf:
+                        break
+                    raise
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                if header_end == -1:
+                    idx = buf.find(b"\r\n\r\n")
+                    if idx != -1:
+                        header_end = idx + 4
+                        cl_match = re.search(rb"(?im)^Content-Length:\s*(\d+)\r?$", buf[:idx])
+                        if cl_match:
+                            content_length = int(cl_match.group(1))
+                if header_end != -1 and content_length is not None and len(buf) >= header_end + content_length:
+                    break
+        resp = bytes(buf)
         if not resp:
             raise OSError("Empty response (logger rebooted immediately)")
         status_line = resp.split(b"\r\n", 1)[0].decode("ascii", errors="ignore")
