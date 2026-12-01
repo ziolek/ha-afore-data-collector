@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- Removed the redundant `listen_port` option from add-on configuration (container always listens on port `10000`; remap the external host port in the Home Assistant **Network** section if needed).
+- Added optional LSW-3 HTTP auto-restart watchdog (`logger_auto_restart`, `logger_host`, `logger_username`, `logger_password`, `logger_restart_cooldown_seconds`) to automatically reboot the datalogger when it stays online during the day with `status_b="0"` after `offline_timeout_seconds` without V5 frames.
+
 ## 1.2.0
 
 - Added configurable `listen_protocol` option (`tcp` or `udp`) and UDP listener support on port `10000/udp` for LSW-3 Remote Server B datagrams.

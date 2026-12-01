@@ -6,12 +6,27 @@ if [[ -z "${LISTEN_PROTOCOL}" || "${LISTEN_PROTOCOL}" == "null" ]]; then
     LISTEN_PROTOCOL="tcp"
 fi
 export LISTEN_PROTOCOL
-export LISTEN_PORT="$(bashio::config 'listen_port')"
+export LISTEN_PORT="10000"
 export MQTT_TOPIC_PREFIX="$(bashio::config 'mqtt_topic_prefix')"
 export MQTT_DISCOVERY_PREFIX="$(bashio::config 'mqtt_discovery_prefix')"
 export INVERTER_NAME="$(bashio::config 'inverter_name')"
 export INVERTER_MODEL="$(bashio::config 'inverter_model')"
 export OFFLINE_TIMEOUT_SECONDS="$(bashio::config 'offline_timeout_seconds')"
+export LOGGER_AUTO_RESTART="$(bashio::config 'logger_auto_restart')"
+LOGGER_HOST="$(bashio::config 'logger_host')"
+if [[ "${LOGGER_HOST}" == "null" ]]; then LOGGER_HOST=""; fi
+export LOGGER_HOST
+LOGGER_USERNAME="$(bashio::config 'logger_username')"
+if [[ "${LOGGER_USERNAME}" == "null" ]]; then LOGGER_USERNAME=""; fi
+export LOGGER_USERNAME
+LOGGER_PASSWORD="$(bashio::config 'logger_password')"
+if [[ "${LOGGER_PASSWORD}" == "null" ]]; then LOGGER_PASSWORD=""; fi
+export LOGGER_PASSWORD
+LOGGER_RESTART_COOLDOWN_SECONDS="$(bashio::config 'logger_restart_cooldown_seconds')"
+if [[ -z "${LOGGER_RESTART_COOLDOWN_SECONDS}" || "${LOGGER_RESTART_COOLDOWN_SECONDS}" == "null" ]]; then
+    LOGGER_RESTART_COOLDOWN_SECONDS="900"
+fi
+export LOGGER_RESTART_COOLDOWN_SECONDS
 export LOG_RAW_FRAMES="$(bashio::config 'log_raw_frames')"
 
 MQTT_HOST="$(bashio::config 'mqtt_host')"

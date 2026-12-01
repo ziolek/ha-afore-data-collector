@@ -2,9 +2,6 @@ configuration:
   listen_protocol:
     name: Listen Protocol
     description: Transport protocol for incoming LSW-3 Remote Server B frames (tcp or udp; default tcp).
-  listen_port:
-    name: Listen Port
-    description: TCP/UDP port for incoming LSW-3 Remote Server B frames (default 10000).
   mqtt_topic_prefix:
     name: MQTT Topic Prefix
     description: Base MQTT topic prefix used for published state payloads.
@@ -20,6 +17,21 @@ configuration:
   offline_timeout_seconds:
     name: Offline Timeout (seconds)
     description: Time without live telemetry frames before marking the inverter offline and zeroing instantaneous power.
+  logger_auto_restart:
+    name: Auto-restart LSW-3 on Server B drop
+    description: When no V5 frames arrive for offline_timeout_seconds, check http://<logger_host>/status.html and restart the logger if it is online with Server B disconnected (status_b=0). Requires logger_host under optional settings.
+  logger_host:
+    name: LSW-3 Logger Host / IP (optional)
+    description: Local IP address or hostname of the LSW-3 web interface (used only when logger_auto_restart is enabled).
+  logger_username:
+    name: LSW-3 Web Username (optional)
+    description: HTTP Basic Auth username for the LSW-3 web interface (leave empty to use default 'admin').
+  logger_password:
+    name: LSW-3 Web Password (optional)
+    description: HTTP Basic Auth password for the LSW-3 web interface (leave empty to use default 'admin').
+  logger_restart_cooldown_seconds:
+    name: LSW-3 Restart Cooldown (seconds)
+    description: Minimum interval between automatic LSW-3 restart attempts (default 900 seconds / 15 minutes).
   mqtt_host:
     name: MQTT Broker Host (optional)
     description: Leave empty to use the official Mosquitto broker automatically via Supervisor.

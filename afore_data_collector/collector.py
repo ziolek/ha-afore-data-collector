@@ -7,13 +7,17 @@ and publishes entities to Home Assistant via MQTT Auto-Discovery.
 """
 
 import asyncio
+import base64
 import json
 import logging
 import os
+import re
 import signal
 import socket
 import struct
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -319,6 +323,18 @@ class AforeCollector:
         self.inverter_name = os.getenv("INVERTER_NAME", "Afore Inverter").strip() or "Afore Inverter"
         self.inverter_model = os.getenv("INVERTER_MODEL", "BNTxxxKTL (T4)").strip() or "BNTxxxKTL (T4)"
         self.offline_timeout = int(os.getenv("OFFLINE_TIMEOUT_SECONDS", "600"))
+        self.logger_auto_restart = env_bool("LOGGER_AUTO_RESTART", False)
+        self.logger_host = (
+            os.getenv("LOGGER_HOST", "")
+            .strip()
+            .removeprefix("http://")
+            .removeprefix("https://")
+            .rstrip("/")
+        )
+        self.logger_username = os.getenv("LOGGER_USERNAME", "").strip() or "admin"
+        self.logger_password = os.getenv("LOGGER_PASSWORD", "") or "admin"
+        self.logger_restart_cooldown = max(300, int(os.getenv("LOGGER_RESTART_COOLDOWN_SECONDS", "900")))
+        self.logger_check_interval = 120.0
         self.log_raw = env_bool("LOG_RAW_FRAMES", False)
 
         self.mqtt_host = os.environ["MQTT_HOST"]
@@ -328,8 +344,22 @@ class AforeCollector:
 
         self.bridge_status_topic = f"{self.prefix}/bridge/status"
 
+        self.started_at: float = time.monotonic()
         self.last_inverter_seen: float = 0.0
+        self.last_v5_frame_seen: float = 0.0
+        self.last_logger_check: float = 0.0
+        self.last_logger_restart_attempt: float = 0.0
         self.is_offline_published: bool = False
+
+        if self.logger_auto_restart:
+            if self.logger_host:
+                LOG.info(
+                    "LSW-3 auto-restart enabled for %s (cooldown=%ds)",
+                    self.logger_host,
+                    self.logger_restart_cooldown,
+                )
+            else:
+                LOG.warning("LOGGER_AUTO_RESTART is enabled but LOGGER_HOST is empty — auto-restart disabled")
         self.logger_sn: Optional[str] = None
         self.inverter_sn: Optional[str] = None
         self.logger_state: Dict[str, Any] = {}
@@ -382,7 +412,7 @@ class AforeCollector:
     def _origin_block(self) -> Dict[str, str]:
         return {
             "name": "Afore data collector",
-            "sw_version": "1.2.0",
+            "sw_version": "1.3.0",
         }
 
     def _logger_device_block(self, sn: str) -> Dict[str, Any]:
@@ -611,12 +641,91 @@ class AforeCollector:
             self.offline_timeout,
         )
 
+    def _logger_auth_header(self) -> str:
+        """Build HTTP Basic Auth header value for the LSW-3 web interface."""
+        creds = f"{self.logger_username}:{self.logger_password}".encode("utf-8")
+        return "Basic " + base64.b64encode(creds).decode("ascii")
+
+    def _check_and_restart_logger_sync(self, stale_seconds: int) -> str:
+        """Poll LSW-3 status.html and trigger HTTP restart if online with Server B down."""
+        auth = self._logger_auth_header()
+        status_url = f"http://{self.logger_host}/status.html"
+        get_req = urllib.request.Request(status_url, headers={"Authorization": auth}, method="GET")
+        try:
+            with urllib.request.urlopen(get_req, timeout=5) as resp:
+                html = resp.read().decode("utf-8", errors="ignore")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                LOG.warning("LSW-3 HTTP auth failed (401 Unauthorized) for %s", self.logger_host)
+                self.last_logger_restart_attempt = time.monotonic()
+                return "auth_error"
+            LOG.warning("LSW-3 status check HTTP error (%d) for %s", exc.code, self.logger_host)
+            return "http_error"
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            LOG.debug("LSW-3 HTTP unreachable at %s (%s)", self.logger_host, exc)
+            return "unreachable"
+
+        match = re.search(r'var\s+status_b\s*=\s*"([^"]*)"', html)
+        if not match:
+            LOG.warning("LSW-3 status.html from %s did not contain status_b", self.logger_host)
+            return "unknown_status"
+
+        status_b = match.group(1)
+        if status_b == "1":
+            LOG.info("LSW-3 %s reports status_b=1 (connected), skipping restart", self.logger_host)
+            return "connected"
+
+        LOG.warning(
+            "LSW-3 %s is online with status_b=%s after %ds without V5 frames — sending HTTP restart",
+            self.logger_host,
+            status_b,
+            stale_seconds,
+        )
+        self.last_logger_restart_attempt = time.monotonic()
+
+        restart_url = f"http://{self.logger_host}/success.html"
+        post_req = urllib.request.Request(
+            restart_url,
+            data=b"HF_PROCESS_CMD=RESTART",
+            headers={
+                "Authorization": auth,
+                "Origin": f"http://{self.logger_host}",
+                "Referer": f"http://{self.logger_host}/restart.html",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(post_req, timeout=10) as resp:
+                if 200 <= resp.status < 300:
+                    LOG.info("LSW-3 restart accepted (HTTP %d)", resp.status)
+                    return "restarted"
+                LOG.warning("LSW-3 restart returned unexpected HTTP %d", resp.status)
+                return "restart_http_error"
+        except urllib.error.HTTPError as exc:
+            LOG.warning("LSW-3 restart HTTP error (%d) from %s", exc.code, self.logger_host)
+            return "restart_http_error"
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            LOG.info("LSW-3 restart command sent (connection closed/timed out during reboot: %s)", exc)
+            return "restarted"
+
     async def watchdog_loop(self) -> None:
         while True:
             await asyncio.sleep(30)
             now = time.monotonic()
             if self.last_inverter_seen > 0 and (now - self.last_inverter_seen) > self.offline_timeout:
                 self.publish_offline()
+
+            last_activity = self.last_v5_frame_seen if self.last_v5_frame_seen > 0 else self.started_at
+            stale_seconds = int(now - last_activity)
+            if self.logger_auto_restart and self.logger_host and stale_seconds > self.offline_timeout:
+                cooldown_ok = (
+                    self.last_logger_restart_attempt == 0.0
+                    or (now - self.last_logger_restart_attempt) >= self.logger_restart_cooldown
+                )
+                if (now - self.last_logger_check) >= self.logger_check_interval and cooldown_ok:
+                    self.last_logger_check = now
+                    await asyncio.to_thread(self._check_and_restart_logger_sync, stale_seconds)
 
     async def handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = writer.get_extra_info("peername")
@@ -696,12 +805,16 @@ class AforeCollector:
         ack = build_v5_ack(ctrl, seq_bytes, logger_sn, payload) if (ctrl & 0xF000) == 0x4000 else None
 
         if ctrl == 0x4110:
+            self.last_v5_frame_seen = time.monotonic()
             self.handle_logger_handshake(logger_sn, payload)
         elif ctrl == 0x4210:
+            if len(payload) >= 80:
+                self.last_v5_frame_seen = time.monotonic()
             parsed = decode_afore_t4_0x4210(payload)
             if parsed is not None:
                 self.handle_inverter_data(logger_sn, parsed)
         elif ctrl == 0x4710:
+            self.last_v5_frame_seen = time.monotonic()
             if self.logger_sn:
                 self.logger_state["online"] = "ON"
                 self.logger_state["last_update"] = datetime.now(timezone.utc).isoformat()

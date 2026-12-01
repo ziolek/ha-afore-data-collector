@@ -27,13 +27,17 @@ Once the inverter is operating (during daylight), the logger connects within ~30
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `listen_protocol` | `tcp` | Transport protocol (`tcp` or `udp`) matching Server B **Connection** setting on the logger |
-| `listen_port` | `10000` | TCP/UDP port the add-on listens on for LSW-3 Server B frames |
+| `listen_protocol` | `tcp` | Transport protocol (`tcp` or `udp`) matching Server B **Connection** setting on the logger (external port is configured under Home Assistant **Network**) |
 | `mqtt_topic_prefix` | `afore` | Base MQTT topic prefix (`<prefix>/inverter/<sn>/state`, `<prefix>/logger/<sn>/state`) |
 | `mqtt_discovery_prefix` | `homeassistant` | Home Assistant MQTT Discovery prefix |
 | `inverter_name` | `Afore Inverter` | Display name of the inverter device in Home Assistant |
 | `inverter_model` | `BNTxxxKTL (T4)` | Model string shown on the Home Assistant device page |
 | `offline_timeout_seconds` | `600` | Seconds without live frames before marking the inverter offline and zeroing power |
+| `logger_auto_restart` | `false` | Optional watchdog that polls `http://<logger_host>/status.html` and restarts the LSW-3 if it stays online with `status_b="0"` after `offline_timeout_seconds` |
+| `logger_host` | *(unset)* | Optional LSW-3 IP address / hostname (required when `logger_auto_restart` is enabled) |
+| `logger_username` | `admin` | Optional HTTP Basic Auth username for the LSW-3 web interface |
+| `logger_password` | `admin` | Optional HTTP Basic Auth password for the LSW-3 web interface |
+| `logger_restart_cooldown_seconds` | `900` | Minimum interval (seconds) between automatic LSW-3 HTTP restarts |
 | `mqtt_host` | *(auto)* | Optional manual MQTT broker host (overrides Supervisor Mosquitto auto-discovery) |
 | `mqtt_port` | `1883` | Optional manual MQTT broker port |
 | `mqtt_username` | *(auto)* | Optional manual MQTT username |

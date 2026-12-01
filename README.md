@@ -41,6 +41,7 @@ Other 3-phase Afore `BNTxxxKTL` (T4) inverters using an LSW-3 logger with `1E03`
 - **Energy Dashboard safe** — cumulative (`Total Energy`) and daily (`Daily Energy`) counters use `state_class: total_increasing` and are never reset to `0` at night or on transient glitches.
 - **Clean night/offline handling** — after `offline_timeout_seconds` without frames (e.g. after sunset), power and current sensors drop to `0`, temperatures/grid metrics clear cleanly, and connectivity status switches to `OFF`.
 - **Historical buffer filtering** — acknowledges cached historical frames (`frame_type` bit 7 set, e.g. `0x81`) so the logger clears its buffer, while only publishing live frames (`0x01`) to MQTT.
+- **Optional LSW-3 HTTP auto-restart watchdog** — when enabled (`logger_auto_restart` + `logger_host`), checks `http://<logger_host>/status.html` after `offline_timeout_seconds` without V5 frames and automatically restarts the logger if it is online during the day with `status_b=0` (disconnected from Server B).
 
 ---
 
